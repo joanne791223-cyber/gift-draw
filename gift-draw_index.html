@@ -1,0 +1,476 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>交換禮物抽籤機</title>
+<meta name="claude:search" content="交換禮物用的線上抽籤工具，有三種玩法：指定送禮（秘密聖誕老人）、抽號碼拿禮物、搶禮物（白象交換）。主持人輸入名單後抽籤，指定送禮會產生一組抽籤碼，參加者貼上抽籤碼、點自己的名字，翻牌看要送誰。紅色禮物吊牌風格，有滾動抽獎動畫，結果可複製成文字貼到聊天群組。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&display=swap" rel="stylesheet">
+<style>
+/* VOICE party, warm but tidy: friends exchanging gifts over chat
+   IDEA a gift tag and a raffle drum: each result is a tag hung on a ribbon
+   PICTURE the draw window: a big red gift box with ribbon where names roll and land
+   COLOUR white ground, ribbon red, gold accent, pine for done; night is deep wine
+   TYPE Noto Sans TC 900 display + Noto Sans TC text
+   LAYOUT red band with title and mode tags; below, roster panel left and stage right; phone stacks stage first */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#1b1012);--ink:light-dark(#22161a,#f6ecec);--mute:light-dark(#6e5c60,#c4aeb2);--red:#c4142c;--red2:light-dark(#9e0f23,#e2364d);--gold:#f0b429;--pine:light-dark(#1d6b48,#5fc795);--card:light-dark(#fff7f5,#2a1a1d);--line:light-dark(#ecd6d6,#4a3034)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 "Noto Sans TC",system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(22px,3.5vw,48px) max(5vw,16px)}
+.wrap{max-width:1180px;margin:0 auto}
+button,input,textarea,select{font:inherit;font-size:16px}
+button{min-height:44px;border-radius:10px;border:1.5px solid var(--line);background:var(--bg);color:var(--ink);padding:0 16px;cursor:pointer;font-weight:700}
+button:hover{border-color:var(--red2)}
+button:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+button.go{background:var(--red);border-color:var(--red);color:#fff}
+button.go:hover{background:#a50f24}
+button:disabled{opacity:.45;cursor:not-allowed}
+.small{font-size:13px;color:var(--mute)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.top{background:var(--red);color:#fff;position:relative;overflow:hidden}
+.top::after{content:"";position:absolute;top:0;bottom:0;right:12%;width:26px;background:var(--gold);opacity:.9}
+.top .wrap{position:relative;z-index:1}
+.top h1{font-size:clamp(32px,5vw,48px);line-height:1.05;letter-spacing:-.02em;margin:0 0 6px;font-weight:900;text-wrap:balance}
+.top p{margin:0 0 20px;max-width:34em;color:#ffe3e6}
+.tabs{display:flex;flex-wrap:wrap;gap:10px}
+.tab{background:#fff;color:var(--red);border:0;border-radius:6px 22px 22px 6px;padding:0 20px 0 26px;position:relative}
+.tab::before{content:"";position:absolute;left:9px;top:50%;width:8px;height:8px;margin-top:-4px;border-radius:50%;background:var(--red);box-shadow:inset 0 0 0 2px #fff}
+.tab[aria-selected=true]{background:var(--gold);color:#3a1a00}
+.tab[aria-selected=true]::before{background:#3a1a00}
+.tab.join{background:transparent;color:#fff;border:2px solid #fff}
+.tab.join[aria-selected=true]{background:#fff;color:var(--red)}
+</style>
+<header class="top band">
+  <div class="wrap">
+    <h1>交換禮物抽籤機</h1>
+    <p>主持人輸入名單、選玩法並抽籤，結果可以複製貼到 LINE。參加指定送禮的人，點「我是參加者」並貼上抽籤碼，就能看自己的對象。</p>
+    <div class="tabs" role="tablist">
+      <button class="tab" role="tab" data-m="santa" id="t-santa">指定送禮</button>
+      <button class="tab" role="tab" data-m="number" id="t-number">抽號碼拿禮物</button>
+      <button class="tab" role="tab" data-m="swap" id="t-swap">搶禮物</button>
+      <button class="tab join" role="tab" data-m="join" id="t-join">我是參加者</button>
+    </div>
+  </div>
+</header>
+
+<style>
+.main{display:grid;grid-template-columns:minmax(0,300px) minmax(0,1fr);gap:28px;align-items:start}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px}
+.panel h2{font-size:18px;margin:0 0 4px}
+textarea{width:100%;border:1.5px solid var(--line);border-radius:10px;padding:10px 12px;background:var(--bg);color:var(--ink);resize:vertical}
+#names{min-height:230px;line-height:1.7}
+.count{display:flex;justify-content:space-between;align-items:baseline;margin-top:8px}
+.count b{font-size:22px;color:var(--red2)}
+.warn{color:var(--red2);font-weight:700;font-size:14px}
+.opt{display:flex;gap:10px;align-items:flex-start;margin:10px 0;cursor:pointer}
+.opt input{width:20px;height:20px;margin-top:3px;accent-color:var(--red);flex:none}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.numin{width:72px;min-height:44px;border:1.5px solid var(--line);border-radius:10px;padding:0 10px;background:var(--bg);color:var(--ink)}
+@media(max-width:760px){.main{grid-template-columns:minmax(0,1fr)}.main .side{order:2}}
+</style>
+<main class="band">
+<div class="wrap main" id="hostView">
+  <aside class="side panel">
+    <h2>參加名單</h2>
+    <p class="small" style="margin:0 0 10px">一行一個名字，至少 3 人。<span id="sampleNote">目前是範例名單。</span></p>
+    <label for="names" class="small" style="display:none">名單</label>
+    <textarea id="names" spellcheck="false"></textarea>
+    <div class="count"><span class="small">共 <b id="cnt">0</b> 人</span><button id="clearNames" style="min-height:36px;font-size:14px">清空</button></div>
+    <p class="warn" id="nameWarn" hidden></p>
+    <p class="small" style="margin-bottom:0">改名單會清掉這一輪的抽籤結果。名單只存在這台裝置的瀏覽器裡。</p>
+  </aside>
+
+  <section id="stage">
+
+<style>
+.box{position:relative;background:var(--red);border-radius:18px;padding:clamp(26px,4vw,40px) 20px;color:#fff;text-align:center;overflow:hidden;min-height:210px;display:flex;flex-direction:column;justify-content:center;gap:6px}
+.box::before{content:"";position:absolute;left:50%;top:0;bottom:0;width:22px;margin-left:-11px;background:var(--gold)}
+.box::after{content:"";position:absolute;top:50%;left:0;right:0;height:22px;margin-top:-11px;background:var(--gold);opacity:.55}
+.box>*{position:relative;z-index:1}
+.reel{display:inline-block;margin:0 auto;background:#fff;color:var(--ink);border-radius:12px;padding:10px 26px;font-size:clamp(30px,6vw,56px);font-weight:900;line-height:1.15;min-width:min(100%,9ch);box-shadow:0 6px 0 #8a0b1d}
+:root[data-theme=dark] .reel{color:#22161a}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]) .reel{color:#22161a}}
+.reel.roll{animation:shake .12s linear infinite}
+@keyframes shake{50%{transform:translateY(-3px)}}
+.cap{font-weight:700;color:#ffe3e6}
+.h3{font-size:22px;font-weight:900;margin:26px 0 8px}
+.actions{display:flex;flex-wrap:wrap;gap:10px;margin:16px 0}
+.code{font-family:ui-monospace,Menlo,monospace;font-size:14px;word-break:break-all;background:var(--card);border:1.5px dashed var(--red2);border-radius:10px;padding:12px}
+.msg{min-height:150px;font-size:15px}
+.list{list-style:none;padding:0;margin:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:8px}
+.list li{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 12px;display:flex;justify-content:space-between;gap:8px}
+.list li b{white-space:nowrap;color:var(--red2)}
+.list li.new{border-color:var(--gold);box-shadow:0 0 0 2px var(--gold)}
+details{margin-top:18px;border-top:1px solid var(--line);padding-top:12px}
+summary{cursor:pointer;font-weight:700;min-height:32px}
+.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 18px;border-radius:999px;font-weight:700;opacity:0;pointer-events:none;transition:opacity .2s}
+.toast.on{opacity:1}
+</style>
+
+    <div id="v-santa" hidden>
+      <div class="box"><div class="cap">指定送禮（秘密聖誕老人）</div><div class="reel" id="sReel">準備抽籤</div><div class="cap" id="sCap">每人抽一位對象，事先準備好禮物</div></div>
+      <div class="panel" style="margin-top:18px">
+        <label class="opt"><input type="checkbox" id="sNoMutual"><span><b>不要互抽</b><br><span class="small">避免 A 送 B、B 也送 A 的情況（3 人時不會發生）。</span></span></label>
+        <label for="sExcl"><b>不能配在一起的人</b> <span class="small">一行一組，用「-」連接，例如：小明-小華</span></label>
+        <textarea id="sExcl" style="min-height:70px;margin-top:6px" spellcheck="false"></textarea>
+      </div>
+      <div class="actions"><button class="go" id="sDraw">抽籤並產生抽籤碼</button></div>
+      <div id="sOut" hidden>
+        <div class="h3">貼到 LINE 群組</div>
+        <p class="small" style="margin-top:0">主持人看不到誰抽到誰，所以主持人也可以一起玩。大家點連結、貼上抽籤碼，就能看自己的對象。</p>
+        <textarea class="msg" id="sMsg" readonly></textarea>
+        <div class="actions"><button class="go" id="sCopyMsg">複製整段訊息</button><button id="sCopyCode">只複製抽籤碼</button><button id="sToJoin">在這台裝置輪流翻牌</button></div>
+        <details><summary>查看全部配對（主持人沒參加時才打開）</summary><ul class="list" id="sAll" style="margin-top:10px"></ul></details>
+      </div>
+    </div>
+
+    <div id="v-number" hidden>
+      <div class="box"><div class="cap" id="nWho">抽號碼拿禮物</div><div class="reel" id="nReel">？</div><div class="cap" id="nCap">每人帶來的禮物依名單順序編號</div></div>
+      <div class="panel" style="margin-top:18px">
+        <label class="opt"><input type="checkbox" id="nNoSelf"><span><b>不會抽到自己帶的禮物</b><br><span class="small">禮物編號 = 帶禮物的人在名單上的順序，例如名單第 3 位帶的是 #3。</span></span></label>
+      </div>
+      <div class="actions"><button class="go" id="nNext">抽下一位</button><button id="nAll">一次全部抽完</button><button id="nReset">重新開始</button><button id="nCopy">複製結果</button></div>
+      <ul class="list" id="nList"></ul>
+    </div>
+
+<style>
+.turn{font-size:clamp(26px,4.4vw,40px);font-weight:900;line-height:1.15}
+.gifts{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:10px}
+.gift{border:1.5px solid var(--line);border-radius:12px;padding:12px;background:var(--card);display:flex;flex-direction:column;gap:6px}
+.gift.unopened{background:repeating-linear-gradient(135deg,var(--card) 0 10px,color-mix(in srgb,var(--red) 10%,var(--card)) 10px 20px)}
+.gift.locked{border-color:var(--pine)}
+.gift .t{font-weight:900;font-size:18px}
+.gift .who{font-weight:700;color:var(--red2)}
+.gift input{border:1px solid var(--line);border-radius:8px;padding:6px 8px;background:var(--bg);color:var(--ink);font-size:16px;width:100%}
+.dots{display:flex;gap:4px;align-items:center;font-size:13px;color:var(--mute)}
+.dot{width:10px;height:10px;border-radius:50%;border:1.5px solid var(--red2)}
+.dot.on{background:var(--red2)}
+.lock{color:var(--pine);font-weight:700;font-size:13px}
+.gift button{min-height:40px;font-size:15px}
+.order{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0 0}
+.order span{padding:4px 10px;border-radius:999px;border:1px solid var(--line);font-size:14px;white-space:nowrap}
+.order span.done{opacity:.5}
+.order span.now{background:var(--gold);border-color:var(--gold);color:#3a1a00;font-weight:700}
+.log{font-size:14px;color:var(--mute);margin:0;padding-left:20px;max-height:180px;overflow:auto}
+</style>
+    <div id="v-swap" hidden>
+      <div class="box"><div class="cap" id="wCap1">搶禮物</div><div class="turn" id="wTurn">設定好規則後按「開始」</div><div class="cap" id="wCap2">依抽出的順序輪流：拆一份新禮物，或搶別人已拆的</div></div>
+      <div class="panel" style="margin-top:18px" id="wSetup">
+        <div class="row"><label for="wMax"><b>同一份禮物最多被搶</b></label><input type="number" class="numin" id="wMax" min="1" max="9"><span>次，之後鎖定</span></div>
+        <label class="opt"><input type="checkbox" id="wNoBack"><span><b>被搶的人不能馬上搶回來</b></span></label>
+        <label class="opt"><input type="checkbox" id="wFinal"><span><b>第一位最後可以再換一次</b><br><span class="small">所有禮物拆完後，第一位可跟任何未鎖定的禮物交換。</span></span></label>
+      </div>
+      <div class="actions"><button class="go" id="wStart">開始（抽出輪流順序）</button><button id="wOpen" hidden class="go">拆一份新禮物</button><button id="wKeep" hidden class="go">保留，不換了</button><button id="wUndo" hidden>復原上一步</button><button id="wCopy" hidden>複製目前狀況</button><button id="wReset" hidden>重新開始</button></div>
+      <div id="wPlay" hidden>
+        <div class="order" id="wOrder"></div>
+        <div class="h3">禮物</div>
+        <div class="gifts" id="wGifts"></div>
+        <details open><summary>過程紀錄</summary><ol class="log" id="wLog"></ol></details>
+      </div>
+    </div>
+  </section>
+</div>
+
+<style>
+.join{max-width:640px;margin:0 auto}
+.who{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:8px;margin-top:12px}
+.who button{min-height:52px;font-size:17px}
+.flip{perspective:900px;margin-top:20px}
+.flip .in{position:relative;min-height:240px;transition:transform .6s;transform-style:preserve-3d}
+.flip.open .in{transform:rotateY(180deg)}
+.face{position:absolute;inset:0;backface-visibility:hidden;border-radius:18px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;padding:20px;text-align:center}
+.face.front{background:var(--red);color:#fff}
+.face.back{background:var(--card);border:2px solid var(--gold);transform:rotateY(180deg)}
+.face .big{font-size:clamp(36px,8vw,60px);font-weight:900;line-height:1.1;color:var(--red2)}
+</style>
+<div class="join" id="joinView" hidden>
+  <div class="panel">
+    <h2 style="font-size:24px">查看我要送誰</h2>
+    <p class="small" style="margin-top:0">把主持人在 LINE 貼的抽籤碼複製下來，貼在這裡。</p>
+    <label for="jCode" class="small">抽籤碼</label>
+    <textarea id="jCode" style="min-height:80px;margin-top:4px" spellcheck="false" placeholder="GIFT1-……"></textarea>
+    <div class="actions" style="margin-bottom:0"><button class="go" id="jLoad">讀取</button></div>
+    <p class="warn" id="jErr" hidden></p>
+  </div>
+  <div id="jPick" hidden>
+    <div class="h3">你是哪一位？</div>
+    <p class="small" style="margin:0">只點自己的名字喔，看完記得蓋起來。</p>
+    <div class="who" id="jWho"></div>
+  </div>
+  <div class="flip" id="jFlip" hidden>
+    <div class="in">
+      <div class="face front"><div style="font-size:22px;font-weight:900" id="jHi"></div><button class="go" id="jOpen" style="background:#fff;color:var(--red)">翻開看我要送誰</button></div>
+      <div class="face back"><div class="small" id="jFor"></div><div class="big" id="jTarget"></div><div class="small">請保密，交換那天再揭曉</div><button id="jClose">看完了，蓋起來</button></div>
+    </div>
+  </div>
+</div>
+</main>
+<div class="toast" id="toast" role="status"></div>
+
+<script>
+{
+const PAGE_URL = (/^https?:$/.test(location.protocol) && !/claude/.test(location.hostname)) ? location.href.split('#')[0] + '#join' : 'https://claude.ai/artifact/8zdZkqMdHEJ8YDeZX5iawy#join';
+const SAMPLE = ['小安','阿哲','Mia','佩佩','大雄','Kevin','雅婷','阿凱'];
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const RM = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const KEY = 'giftdraw.v1';
+let S;
+try { S = JSON.parse(localStorage.getItem(KEY)); } catch (e) { S = null; }
+if (!S || !Array.isArray(S.names)) S = {names: SAMPLE.slice(), sample: true, mode: 'santa',
+  santa: {noMutual: true, excl: '', code: '', pairs: null},
+  num: {noSelf: true, order: null, perm: null, k: 0},
+  swap: {max: 2, noBack: true, final: false, g: null, hist: []}};
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} };
+
+function toast(t) { const el = $('toast'); el.textContent = t; el.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.remove('on'), 1800); }
+function copy(text) {
+  const done = () => toast('已複製，可以貼到 LINE 了');
+  try { navigator.clipboard.writeText(text).then(done, () => fallback(text)); } catch (e) { fallback(text); }
+  function fallback(t) { const ta = document.createElement('textarea'); ta.value = t; document.body.appendChild(ta); ta.select(); try { document.execCommand('copy'); done(); } catch (e) { toast('請長按文字手動複製'); } ta.remove(); }
+}
+const shuffle = a => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+const range = n => Array.from({length: n}, (_, i) => i);
+
+function roll(el, pool, final, ms, cb) {
+  if (RM || pool.length < 2) { el.textContent = final; cb && cb(); return; }
+  el.classList.add('roll'); const t0 = performance.now(); let i = 0;
+  const step = () => { const p = (performance.now() - t0) / ms; if (p >= 1) { el.classList.remove('roll'); el.textContent = final; cb && cb(); return; }
+    el.textContent = pool[i++ % pool.length]; setTimeout(step, 50 + p * p * 180); };
+  step();
+}
+
+/* ---------- names ---------- */
+const names = () => S.names;
+function parseNames() {
+  const seen = new Set(), out = [], dup = [];
+  $('names').value.split(/\n/).map(s => s.trim()).filter(Boolean).forEach(n => { if (seen.has(n)) dup.push(n); else { seen.add(n); out.push(n); } });
+  return {out, dup};
+}
+function resetRounds() { S.santa.code = ''; S.santa.pairs = null; S.num.order = null; S.num.perm = null; S.num.k = 0; S.swap.g = null; S.swap.hist = []; }
+function renderNames() {
+  $('cnt').textContent = S.names.length;
+  $('sampleNote').hidden = !S.sample;
+  const w = $('nameWarn');
+  if (S.names.length < 3) { w.hidden = false; w.textContent = '至少要 3 個人才能抽籤。'; } else w.hidden = true;
+}
+$('names').value = S.names.join('\n');
+$('names').addEventListener('input', () => {
+  const {out, dup} = parseNames();
+  const changed = out.join('\n') !== S.names.join('\n');
+  S.names = out; if (changed) { S.sample = false; resetRounds(); }
+  renderNames(); if (dup.length) { $('nameWarn').hidden = false; $('nameWarn').textContent = '重複的名字只算一次：' + [...new Set(dup)].join('、'); }
+  save(); renderAll();
+});
+$('clearNames').onclick = () => { $('names').value = ''; $('names').dispatchEvent(new Event('input')); $('names').focus(); };
+const enough = () => S.names.length >= 3;
+
+/* ---------- santa ---------- */
+function encode(obj) {
+  const b = new TextEncoder().encode(JSON.stringify(obj)); const k = 'gift'; let s = '';
+  b.forEach((x, i) => s += String.fromCharCode(x ^ k.charCodeAt(i % 4)));
+  return 'GIFT1-' + btoa(s).replace(/=+$/, '');
+}
+function decode(code) {
+  const m = String(code).replace(/\s+/g, '').match(/GIFT1-([A-Za-z0-9+/]+)/); if (!m) throw 0;
+  const s = atob(m[1]); const k = 'gift'; const b = new Uint8Array(s.length);
+  for (let i = 0; i < s.length; i++) b[i] = s.charCodeAt(i) ^ k.charCodeAt(i % 4);
+  const o = JSON.parse(new TextDecoder().decode(b));
+  if (!Array.isArray(o.n) || !Array.isArray(o.a) || o.n.length !== o.a.length) throw 0;
+  return o;
+}
+function excludedPairs() {
+  const idx = new Map(S.names.map((n, i) => [n, i])); const pairs = [], bad = [];
+  S.santa.excl.split(/\n/).map(s => s.trim()).filter(Boolean).forEach(line => {
+    const p = line.split(/\s*[-－–—]\s*/); if (p.length === 2 && idx.has(p[0]) && idx.has(p[1])) pairs.push([idx.get(p[0]), idx.get(p[1])]); else bad.push(line);
+  });
+  return {pairs, bad};
+}
+function drawSanta() {
+  const n = S.names.length, {pairs, bad} = excludedPairs();
+  const blocked = (a, b) => pairs.some(([x, y]) => (x === a && y === b) || (x === b && y === a));
+  for (let t = 0; t < 20000; t++) {
+    const a = shuffle(range(n));
+    let ok = true;
+    for (let i = 0; i < n && ok; i++) { if (a[i] === i || blocked(i, a[i]) || (S.santa.noMutual && n > 3 && a[a[i]] === i)) ok = false; }
+    if (ok) return {a, bad};
+  }
+  return {a: null, bad};
+}
+function inviteMsg() {
+  return '交換禮物抽籤完成！\n\n1. 打開抽籤機：' + (PAGE_URL || '（連結）') + '\n2. 點「我是參加者」，貼上下面的抽籤碼\n3. 點自己的名字，翻牌看你要送誰\n\n抽籤碼：\n' + S.santa.code + '\n\n只看自己的喔，交換那天再揭曉。';
+}
+function renderSanta() {
+  $('sNoMutual').checked = S.santa.noMutual; if (document.activeElement !== $('sExcl')) $('sExcl').value = S.santa.excl;
+  $('sDraw').disabled = !enough();
+  const has = !!S.santa.code; $('sOut').hidden = !has;
+  if (has) {
+    $('sReel').textContent = '抽好了'; $('sCap').textContent = S.names.length + ' 人已配對完成，把訊息貼到 LINE';
+    $('sMsg').value = inviteMsg();
+    $('sAll').innerHTML = S.santa.pairs.map((t, i) => `<li><span>${esc(S.names[i])}</span><b>送 ${esc(S.names[t])}</b></li>`).join('');
+  } else { $('sReel').textContent = '準備抽籤'; $('sCap').textContent = '每人抽一位對象，事先準備好禮物'; }
+}
+$('sNoMutual').onchange = e => { S.santa.noMutual = e.target.checked; S.santa.code = ''; save(); renderSanta(); };
+$('sExcl').oninput = e => { S.santa.excl = e.target.value; S.santa.code = ''; save(); $('sOut').hidden = true; };
+$('sDraw').onclick = () => {
+  const {a, bad} = drawSanta();
+  if (bad.length) toast('看不懂這幾行，已略過：' + bad.join('、'));
+  if (!a) { $('sCap').textContent = '條件太多，排不出配對，請減少「不能配在一起」的組合'; return; }
+  S.santa.pairs = a; S.santa.code = encode({n: S.names, a}); save();
+  $('sDraw').disabled = true;
+  roll($('sReel'), shuffle(S.names), '抽好了', 1400, () => renderSanta());
+};
+$('sCopyMsg').onclick = () => copy(inviteMsg());
+$('sCopyCode').onclick = () => copy(S.santa.code);
+$('sToJoin').onclick = () => { $('jCode').value = S.santa.code; setMode('join'); loadCode(); };
+
+/* ---------- join ---------- */
+let J = null;
+function loadCode() {
+  $('jErr').hidden = true; $('jFlip').hidden = true; $('jFlip').classList.remove('open');
+  try { J = decode($('jCode').value); } catch (e) { J = null; $('jPick').hidden = true; $('jErr').hidden = false; $('jErr').textContent = '讀不出這組抽籤碼，請確認有完整複製（GIFT1- 開頭）。'; return; }
+  $('jWho').innerHTML = J.n.map((n, i) => `<button data-i="${i}">${esc(n)}</button>`).join('');
+  $('jPick').hidden = false;
+}
+$('jLoad').onclick = loadCode;
+$('jWho').onclick = e => {
+  const b = e.target.closest('button'); if (!b || !J) return; const i = +b.dataset.i;
+  $('jHi').textContent = J.n[i] + '，準備好了嗎？'; $('jFor').textContent = J.n[i] + '，你要準備禮物給'; $('jTarget').textContent = J.n[J.a[i]];
+  $('jFlip').classList.remove('open'); $('jFlip').hidden = false; $('jPick').hidden = true; $('jOpen').focus();
+};
+$('jOpen').onclick = () => $('jFlip').classList.add('open');
+$('jClose').onclick = () => { $('jFlip').classList.remove('open'); setTimeout(() => { $('jFlip').hidden = true; $('jTarget').textContent = ''; $('jPick').hidden = false; }, RM ? 0 : 600); };
+
+/* ---------- number ---------- */
+function makeNumber() {
+  const n = S.names.length; let perm;
+  for (let t = 0; t < 5000; t++) { perm = shuffle(range(n)); if (!S.num.noSelf || perm.every((g, i) => g !== i)) break; }
+  S.num.perm = perm; S.num.order = shuffle(range(n)); S.num.k = 0;
+}
+function numLine(j) { const p = S.num.order[j]; return [S.names[p], '#' + (S.num.perm[p] + 1)]; }
+function renderNumber(fresh) {
+  $('nNoSelf').checked = S.num.noSelf;
+  const n = S.names.length, k = S.num.order ? S.num.k : 0;
+  $('nNext').disabled = $('nAll').disabled = !enough() || k >= n;
+  $('nCopy').disabled = k === 0;
+  if (k === 0) { $('nWho').textContent = '抽號碼拿禮物'; $('nReel').textContent = '？'; $('nCap').textContent = '每人帶來的禮物依名單順序編號 #1–#' + n; }
+  else if (k >= n) $('nCap').textContent = '全部抽完了，按「複製結果」貼到 LINE';
+  else $('nCap').textContent = '已抽 ' + k + ' / ' + n + ' 人';
+  $('nList').innerHTML = range(k).map(j => { const [a, b] = numLine(j); return `<li class="${fresh && j === k - 1 ? 'new' : ''}"><span>${j + 1}. ${esc(a)}</span><b>禮物 ${b}</b></li>`; }).join('');
+}
+$('nNoSelf').onchange = e => { S.num.noSelf = e.target.checked; S.num.order = null; S.num.k = 0; save(); renderNumber(); };
+$('nNext').onclick = () => {
+  if (!S.num.order) makeNumber();
+  const j = S.num.k, [who, g] = numLine(j); S.num.k++; save();
+  $('nNext').disabled = $('nAll').disabled = true;
+  $('nWho').textContent = '第 ' + (j + 1) + ' 位：' + who;
+  roll($('nReel'), shuffle(range(S.names.length).map(i => '#' + (i + 1))), g, 1500, () => renderNumber(true));
+};
+$('nAll').onclick = () => { if (!S.num.order) makeNumber(); S.num.k = S.names.length; save(); $('nWho').textContent = '全部抽完'; $('nReel').textContent = '完成'; renderNumber(); };
+$('nReset').onclick = () => { S.num.order = null; S.num.k = 0; save(); renderNumber(); };
+$('nCopy').onclick = () => copy('抽號碼拿禮物結果\n' + range(S.num.k).map(j => { const [a, b] = numLine(j); return (j + 1) + '. ' + a + ' → 禮物 ' + b; }).join('\n'));
+
+/* ---------- swap ---------- */
+const W = () => S.swap.g;
+function wStart() {
+  const n = S.names.length;
+  S.swap.g = {order: shuffle(range(n)), turn: 0, cur: null, phase: 'play', block: null, finalUsed: false, log: [],
+    gifts: shuffle(range(n)).map(k => ({no: k + 1, holder: null, steals: 0, note: ''}))};
+  S.swap.g.cur = S.swap.g.order[0]; S.swap.hist = [];
+}
+const snap = () => { S.swap.hist.push(JSON.stringify(W())); if (S.swap.hist.length > 60) S.swap.hist.shift(); };
+const giftOf = p => W().gifts.findIndex(x => x.holder === p);
+const locked = x => x.steals >= S.swap.max;
+function advance() {
+  const g = W(); g.block = null; g.turn++;
+  if (g.turn < g.order.length) g.cur = g.order[g.turn];
+  else if (S.swap.final && !g.finalUsed) { g.phase = 'final'; g.cur = g.order[0]; }
+  else { g.phase = 'done'; g.cur = null; }
+}
+function canSteal(i) {
+  const g = W(), x = g.gifts[i]; if (g.phase === 'done' || x.holder === null || x.holder === g.cur || locked(x)) return false;
+  if (S.swap.noBack && g.block && g.block.p === g.cur && g.block.gift === i) return false;
+  return true;
+}
+function wOpen() {
+  const g = W(); const un = g.gifts.map((x, i) => x.holder === null ? i : -1).filter(i => i >= 0); if (!un.length || g.phase !== 'play') return;
+  snap(); const i = un[Math.floor(Math.random() * un.length)]; g.gifts[i].holder = g.cur;
+  g.log.push(S.names[g.cur] + ' 拆開了禮物 #' + g.gifts[i].no); advance(); save(); renderSwap();
+}
+function wSteal(i) {
+  if (!canSteal(i)) return; const g = W(), x = g.gifts[i], v = x.holder; snap();
+  if (g.phase === 'final') {
+    const mine = giftOf(g.cur); g.gifts[mine].holder = v; x.holder = g.cur; x.steals++; g.finalUsed = true;
+    g.log.push(S.names[g.cur] + ' 最後用 #' + g.gifts[mine].no + ' 換走 ' + S.names[v] + ' 的 #' + x.no); g.phase = 'done'; g.cur = null;
+  } else {
+    x.holder = g.cur; x.steals++; g.log.push(S.names[g.cur] + ' 搶走 ' + S.names[v] + ' 的禮物 #' + x.no + (locked(x) ? '（鎖定）' : ''));
+    g.block = {p: v, gift: i}; g.cur = v;
+  }
+  save(); renderSwap();
+}
+function swapText() {
+  const g = W(); const st = g.phase === 'done' ? '搶禮物結束！' : '輪到 ' + S.names[g.cur];
+  return st + '\n' + g.order.map(p => { const i = giftOf(p); return S.names[p] + '：' + (i < 0 ? '還沒拿到' : '禮物 #' + g.gifts[i].no + (g.gifts[i].note ? '（' + g.gifts[i].note + '）' : '')); }).join('\n');
+}
+function renderSwap() {
+  const g = W(), on = !!g;
+  $('wMax').value = S.swap.max; $('wNoBack').checked = S.swap.noBack; $('wFinal').checked = S.swap.final;
+  $('wSetup').hidden = on; $('wStart').hidden = on; $('wStart').disabled = !enough();
+  ['wPlay', 'wUndo', 'wCopy', 'wReset'].forEach(id => $(id).hidden = !on);
+  $('wOpen').hidden = !on || g.phase !== 'play'; $('wKeep').hidden = !on || g.phase !== 'final';
+  if (!on) { $('wCap1').textContent = '搶禮物'; $('wTurn').textContent = '設定好規則後按「開始」'; $('wCap2').textContent = '依抽出的順序輪流：拆一份新禮物，或搶別人已拆的'; return; }
+  $('wUndo').disabled = !S.swap.hist.length;
+  const opened = g.gifts.filter(x => x.holder !== null).length;
+  if (g.phase === 'done') { $('wCap1').textContent = '全部 ' + g.gifts.length + ' 份都拆完了'; $('wTurn').textContent = '搶禮物結束！'; $('wCap2').textContent = '按「複製目前狀況」把最終結果貼到 LINE'; }
+  else if (g.phase === 'final') { $('wCap1').textContent = '最後機會'; $('wTurn').textContent = S.names[g.cur] + ' 可以再換一次'; $('wCap2').textContent = '點一份未鎖定的禮物交換，或選擇保留'; }
+  else { const back = g.turn !== g.order.indexOf(g.cur); $('wCap1').textContent = back ? '被搶了！' : '第 ' + (g.turn + 1) + ' 輪 · 已拆 ' + opened + ' / ' + g.gifts.length;
+    $('wTurn').textContent = '輪到 ' + S.names[g.cur]; $('wCap2').textContent = '拆一份新禮物，或從下面搶一份已拆的'; }
+  $('wOrder').innerHTML = g.order.map((p, j) => `<span class="${p === g.cur ? 'now' : j < g.turn ? 'done' : ''}">${j + 1}. ${esc(S.names[p])}</span>`).join('');
+  $('wGifts').innerHTML = g.gifts.map((x, i) => {
+    if (x.holder === null) return `<div class="gift unopened"><div class="t">禮物 #${x.no}</div><div class="small">還沒拆</div></div>`;
+    const dots = range(S.swap.max).map(k => `<span class="dot ${k < x.steals ? 'on' : ''}"></span>`).join('');
+    return `<div class="gift ${locked(x) ? 'locked' : ''}"><div class="t">禮物 #${x.no}</div><div class="who">${esc(S.names[x.holder])}</div>
+      <input data-note="${i}" value="${esc(x.note)}" placeholder="裡面是什麼（可不填）" aria-label="禮物 #${x.no} 內容">
+      <div class="dots">被搶 ${dots}${locked(x) ? '<span class="lock">　已鎖定</span>' : ''}</div>
+      ${canSteal(i) ? `<button data-steal="${i}">${g.phase === 'final' ? '換這份' : '搶這份'}</button>` : ''}</div>`;
+  }).join('');
+  $('wLog').innerHTML = g.log.map(t => `<li>${esc(t)}</li>`).join('');
+}
+$('wMax').onchange = e => { S.swap.max = Math.min(9, Math.max(1, +e.target.value || 2)); save(); renderSwap(); };
+$('wNoBack').onchange = e => { S.swap.noBack = e.target.checked; save(); };
+$('wFinal').onchange = e => { S.swap.final = e.target.checked; save(); };
+$('wStart').onclick = () => { wStart(); save(); renderSwap(); roll($('wTurn'), shuffle(S.names), '輪到 ' + S.names[W().cur], 1300); };
+$('wOpen').onclick = wOpen;
+$('wKeep').onclick = () => { const g = W(); snap(); g.finalUsed = true; g.phase = 'done'; g.log.push(S.names[g.cur] + ' 決定保留自己的禮物'); g.cur = null; save(); renderSwap(); };
+$('wUndo').onclick = () => { const h = S.swap.hist.pop(); if (h) { S.swap.g = JSON.parse(h); save(); renderSwap(); } };
+$('wReset').onclick = () => { S.swap.g = null; S.swap.hist = []; save(); renderSwap(); };
+$('wCopy').onclick = () => copy(swapText());
+$('wGifts').onclick = e => { const b = e.target.closest('[data-steal]'); if (b) wSteal(+b.dataset.steal); };
+$('wGifts').oninput = e => { const i = e.target.dataset.note; if (i != null) { W().gifts[+i].note = e.target.value.slice(0, 40); save(); } };
+
+/* ---------- modes ---------- */
+function setMode(m) {
+  S.mode = m; save();
+  document.querySelectorAll('.tab').forEach(t => t.setAttribute('aria-selected', t.dataset.m === m));
+  $('hostView').hidden = m === 'join'; $('joinView').hidden = m !== 'join';
+  ['santa', 'number', 'swap'].forEach(k => $('v-' + k).hidden = k !== m);
+  if (location.hash !== '#' + m) history.replaceState(null, '', '#' + m);
+}
+function renderAll() { renderNames(); renderSanta(); renderNumber(); renderSwap(); }
+document.querySelector('.tabs').onclick = e => { const t = e.target.closest('.tab'); if (t) setMode(t.dataset.m); };
+addEventListener('hashchange', () => { const h = location.hash.slice(1); if (['santa', 'number', 'swap', 'join'].includes(h)) setMode(h); });
+renderAll();
+const h0 = location.hash.slice(1);
+setMode(['santa', 'number', 'swap', 'join'].includes(h0) ? h0 : (S.mode || 'santa'));
+}
+</script>
+</body>
+</html>
