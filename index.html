@@ -136,6 +136,7 @@ summary{cursor:pointer;font-weight:700;min-height:32px}
         <label class="opt"><input type="checkbox" id="sNoMutual"><span><b>不要互抽</b><br><span class="small">避免 A 送 B、B 也送 A 的情況（3 人時不會發生）。</span></span></label>
         <label for="sExcl"><b>不能配在一起的人</b> <span class="small">一行一組，用「-」連接，例如：小明-小華</span></label>
         <textarea id="sExcl" style="min-height:70px;margin-top:6px" spellcheck="false"></textarea>
+        <p class="small" id="sMap" hidden style="margin:8px 0 0"></p>
       </div>
       <div class="actions"><button class="go" id="sDraw">抽籤並產生抽籤碼</button></div>
       <div id="sOut" hidden>
@@ -207,7 +208,7 @@ summary{cursor:pointer;font-weight:700;min-height:32px}
 .face{position:absolute;inset:0;backface-visibility:hidden;border-radius:18px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;padding:20px;text-align:center}
 .face.front{background:var(--red);color:#fff}
 .face.back{background:var(--card);border:2px solid var(--gold);transform:rotateY(180deg)}
-.face .big{white-space:pre-line;font-size:clamp(30px,7vw,52px);font-weight:900;line-height:1.1;color:var(--red2)}
+.face .big{white-space:pre-line;font-size:clamp(26px,6.4vw,46px);font-weight:900;line-height:1.1;color:var(--red2)}
 </style>
 <div class="join" id="joinView" hidden>
   <button id="jBack" style="margin-bottom:14px">← 回主持人畫面</button>
@@ -292,6 +293,7 @@ kbd{font-family:inherit;font-weight:700;background:color-mix(in srgb,var(--gold)
       <p>在名單的名字後面加「x2」「x3」，例如 <kbd>小安 x2</kbd>。接著選一種分法：</p>
       <ul>
         <li><b>帶幾份就拿幾份</b>：帶 2 份的人也拿 2 份，而且是不同人送的。</li>
+        <li>禮物會依名單順序編號，例如小安 x2 的禮物是 #1、#2。指定送禮翻牌時會寫「#1 送 Mia、#2 送 大雄」，記得在禮物外面標上號碼。</li>
         <li><b>多的當加碼</b>：每人先拿 1 份，多出來的最後再抽得主。</li>
       </ul>
     </div>
@@ -462,7 +464,7 @@ function excludedPairs() {
   return {pairs, bad};
 }
 function inviteMsg() {
-  return '交換禮物抽籤完成！\n\n1. 打開抽籤機：' + PAGE_URL + '\n2. 點「我是參加者」，貼上下面的抽籤碼\n3. 點自己的名字，翻牌看你要送誰\n\n抽籤碼：\n' + S.santa.code + '\n\n只看自己的喔，交換那天再揭曉。';
+  return '交換禮物抽籤完成！\n\n1. 打開抽籤機：' + PAGE_URL + '\n2. 點「我是參加者」，貼上下面的抽籤碼\n3. 點自己的名字，翻牌看你要送誰\n\n抽籤碼：\n' + S.santa.code + (multi() ? '\n\n禮物編號（請在禮物外面標上號碼）：\n' + giftMap() : '') + '\n\n只看自己的喔，交換那天再揭曉。';
 }
 const tag = r => r.bonus ? '（加碼）' : '';
 function renderSanta() {
@@ -472,8 +474,9 @@ function renderSanta() {
   if (has) {
     $('sReel').textContent = '抽好了'; $('sCap').textContent = S.names.length + ' 人、' + S.santa.res.length + ' 份禮物已配對完成';
     $('sMsg').value = inviteMsg();
-    $('sAll').innerHTML = S.names.map((n, i) => `<li><span>${esc(n)}</span><b>送 ${esc(S.santa.res.filter(r => r.o === i).map(r => S.names[r.p] + tag(r)).join('、'))}</b></li>`).join('');
+    $('sAll').innerHTML = S.names.map((n, i) => `<li><span>${esc(n)}</span><b>${esc(S.santa.res.filter(r => r.o === i).sort((x, y) => x.no - y.no).map(r => (multi() ? '#' + r.no + ' 送 ' : '送 ') + S.names[r.p] + tag(r)).join('、'))}</b></li>`).join('');
   } else { $('sReel').textContent = '準備抽籤'; $('sCap').textContent = multi() ? '共 ' + totalG() + ' 份禮物，帶幾份就抽幾位對象' : '每人抽一位對象，事先準備好禮物'; }
+  $('sMap').hidden = !multi(); $('sMap').textContent = '禮物編號：' + giftMap() + '。抽完後每個人會看到自己的哪一號送給誰，請在禮物外面標上號碼。';
   guideSanta();
 }
 $('sNoMutual').onchange = e => { S.santa.noMutual = e.target.checked; S.santa.code = ''; save(); renderSanta(); };
@@ -486,7 +489,7 @@ $('sDraw').onclick = () => {
   if (!res && S.santa.noMutual) { res = matchGifts({noSelf: true, blocked}); if (res) toast('這份名單一定會有人互抽，這次已自動取消「不要互抽」'); }
   if (!res) { $('sCap').textContent = '條件太多排不出來：試試取消「不要互抽」、減少不能配在一起的組合，或減少某人帶的份數'; return; }
   S.santa.res = res;
-  S.santa.code = encode({n: S.names, a: S.names.map((_, i) => res.filter(r => r.o === i).map(r => [r.p, r.bonus ? 1 : 0]))}); save();
+  S.santa.code = encode({n: S.names, a: S.names.map((_, i) => res.filter(r => r.o === i).sort((x, y) => x.no - y.no).map(r => [r.p, r.bonus ? 1 : 0, r.no]))}); save();
   $('sDraw').disabled = true;
   roll($('sReel'), shuffle(S.names), '抽好了', 1400, () => renderSanta());
 };
@@ -507,8 +510,9 @@ $('jLoad').onclick = loadCode;
 $('jWho').onclick = e => {
   const b = e.target.closest('button'); if (!b || !J) return; const i = +b.dataset.i, list = J.a[i];
   $('jHi').textContent = J.n[i] + '，準備好了嗎？';
-  $('jFor').textContent = list.length > 1 ? J.n[i] + '，你要準備 ' + list.length + ' 份禮物，分別送給' : J.n[i] + '，你要準備禮物給';
-  $('jTarget').textContent = list.map(([p, bo]) => J.n[p] + (bo ? '（加碼）' : '')).join('\n');
+  const numbered = J.a.some(l => l.length > 1) && list.every(x => x[2]);
+  $('jFor').textContent = numbered ? J.n[i] + (list.length > 1 ? '，你要準備 ' + list.length + ' 份禮物，請在禮物上標好號碼' : '，請在你的禮物上標好號碼') : list.length > 1 ? J.n[i] + '，你要準備 ' + list.length + ' 份禮物，分別送給' : J.n[i] + '，你要準備禮物給';
+  $('jTarget').textContent = list.map(([p, bo, no]) => (numbered ? '#' + no + ' 送 ' : '') + J.n[p] + (bo ? '（加碼）' : '')).join('\n');
   $('jFlip').classList.remove('open'); $('jFlip').hidden = false; $('jPick').hidden = true; $('jOpen').focus(); guideJoin();
 };
 $('jWrong').onclick = () => { $('jFlip').hidden = true; $('jPick').hidden = false; guideJoin(); $('jPick').scrollIntoView({block: 'start'}); };
