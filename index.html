@@ -192,6 +192,7 @@ summary{cursor:pointer;font-weight:700;min-height:32px}
 .face .big{font-size:clamp(36px,8vw,60px);font-weight:900;line-height:1.1;color:var(--red2)}
 </style>
 <div class="join" id="joinView" hidden>
+  <button id="jBack" style="margin-bottom:14px">← 回主持人畫面</button>
   <div class="panel">
     <h2 style="font-size:24px">查看我要送誰</h2>
     <p class="small" style="margin-top:0">把主持人在 LINE 貼的抽籤碼複製下來，貼在這裡。</p>
@@ -199,6 +200,7 @@ summary{cursor:pointer;font-weight:700;min-height:32px}
     <textarea id="jCode" style="min-height:80px;margin-top:4px" spellcheck="false" placeholder="GIFT1-……"></textarea>
     <div class="actions" style="margin-bottom:0"><button class="go" id="jLoad">讀取</button></div>
     <p class="warn" id="jErr" hidden></p>
+    <p id="jOk" hidden style="color:var(--pine);font-weight:700;margin-bottom:0"></p>
   </div>
   <div id="jPick" hidden>
     <div class="h3">你是哪一位？</div>
@@ -207,7 +209,7 @@ summary{cursor:pointer;font-weight:700;min-height:32px}
   </div>
   <div class="flip" id="jFlip" hidden>
     <div class="in">
-      <div class="face front"><div style="font-size:22px;font-weight:900" id="jHi"></div><button class="go" id="jOpen" style="background:#fff;color:var(--red)">翻開看我要送誰</button></div>
+      <div class="face front"><div style="font-size:22px;font-weight:900" id="jHi"></div><button class="go" id="jOpen" style="background:#fff;color:var(--red)">翻開看我要送誰</button><button id="jWrong" style="background:transparent;color:#fff;border-color:#fff">不是我，重選</button></div>
       <div class="face back"><div class="small" id="jFor"></div><div class="big" id="jTarget"></div><div class="small">請保密，交換那天再揭曉</div><button id="jClose">看完了，蓋起來</button></div>
     </div>
   </div>
@@ -281,7 +283,8 @@ function encode(obj) {
 }
 function decode(code) {
   const m = String(code).replace(/\s+/g, '').match(/GIFT1-([A-Za-z0-9+/]+)/); if (!m) throw 0;
-  const s = atob(m[1]); const k = 'gift'; const b = new Uint8Array(s.length);
+  let b64 = m[1]; while (b64.length % 4) b64 += '=';
+  const s = atob(b64); const k = 'gift'; const b = new Uint8Array(s.length);
   for (let i = 0; i < s.length; i++) b[i] = s.charCodeAt(i) ^ k.charCodeAt(i % 4);
   const o = JSON.parse(new TextDecoder().decode(b));
   if (!Array.isArray(o.n) || !Array.isArray(o.a) || o.n.length !== o.a.length) throw 0;
@@ -335,10 +338,11 @@ $('sToJoin').onclick = () => { $('jCode').value = S.santa.code; setMode('join');
 /* ---------- join ---------- */
 let J = null;
 function loadCode() {
-  $('jErr').hidden = true; $('jFlip').hidden = true; $('jFlip').classList.remove('open');
-  try { J = decode($('jCode').value); } catch (e) { J = null; $('jPick').hidden = true; $('jErr').hidden = false; $('jErr').textContent = '讀不出這組抽籤碼，請確認有完整複製（GIFT1- 開頭）。'; return; }
+  $('jErr').hidden = true; $('jOk').hidden = true; $('jFlip').hidden = true; $('jFlip').classList.remove('open');
+  try { J = decode($('jCode').value); } catch (e) { J = null; $('jPick').hidden = true; $('jErr').hidden = false; $('jErr').textContent = /GIFT1-/.test($('jCode').value) ? '抽籤碼不完整，請把 GIFT1- 開頭那一整串重新複製貼上。' : '這裡要貼的是主持人在「指定送禮」抽完後產生的抽籤碼（GIFT1- 開頭的一長串），不是名單。也可以直接貼上主持人的整段訊息。'; return; }
   $('jWho').innerHTML = J.n.map((n, i) => `<button data-i="${i}">${esc(n)}</button>`).join('');
-  $('jPick').hidden = false;
+  $('jPick').hidden = false; $('jOk').hidden = false; $('jOk').textContent = '讀取成功，共 ' + J.n.length + ' 人。請在下面點你的名字。';
+  $('jPick').scrollIntoView({behavior: RM ? 'auto' : 'smooth', block: 'start'});
 }
 $('jLoad').onclick = loadCode;
 $('jWho').onclick = e => {
@@ -346,6 +350,8 @@ $('jWho').onclick = e => {
   $('jHi').textContent = J.n[i] + '，準備好了嗎？'; $('jFor').textContent = J.n[i] + '，你要準備禮物給'; $('jTarget').textContent = J.n[J.a[i]];
   $('jFlip').classList.remove('open'); $('jFlip').hidden = false; $('jPick').hidden = true; $('jOpen').focus();
 };
+$('jWrong').onclick = () => { $('jFlip').hidden = true; $('jPick').hidden = false; $('jPick').scrollIntoView({block: 'start'}); };
+$('jBack').onclick = () => setMode(['santa', 'number', 'swap'].includes(lastHost) ? lastHost : 'santa');
 $('jOpen').onclick = () => $('jFlip').classList.add('open');
 $('jClose').onclick = () => { $('jFlip').classList.remove('open'); setTimeout(() => { $('jFlip').hidden = true; $('jTarget').textContent = ''; $('jPick').hidden = false; }, RM ? 0 : 600); };
 
@@ -457,7 +463,9 @@ $('wGifts').onclick = e => { const b = e.target.closest('[data-steal]'); if (b) 
 $('wGifts').oninput = e => { const i = e.target.dataset.note; if (i != null) { W().gifts[+i].note = e.target.value.slice(0, 40); save(); } };
 
 /* ---------- modes ---------- */
+let lastHost = S.mode !== 'join' ? S.mode : 'santa';
 function setMode(m) {
+  if (m !== 'join') lastHost = m;
   S.mode = m; save();
   document.querySelectorAll('.tab').forEach(t => t.setAttribute('aria-selected', t.dataset.m === m));
   $('hostView').hidden = m === 'join'; $('joinView').hidden = m !== 'join';
