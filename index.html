@@ -74,7 +74,7 @@ textarea{width:100%;border:1.5px solid var(--line);border-radius:10px;padding:10
 .opt input{width:20px;height:20px;margin-top:3px;accent-color:var(--red);flex:none}
 .row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
 .numin{width:72px;min-height:44px;border:1.5px solid var(--line);border-radius:10px;padding:0 10px;background:var(--bg);color:var(--ink)}
-@media(max-width:760px){.main{grid-template-columns:minmax(0,1fr)}.main .side{order:2}}
+@media(max-width:760px){.main{grid-template-columns:minmax(0,1fr)}#names{min-height:150px}}
 </style>
 <main class="band">
 <div class="wrap main" id="hostView">
@@ -111,11 +111,20 @@ textarea{width:100%;border:1.5px solid var(--line);border-radius:10px;padding:10
 .list li.new{border-color:var(--gold);box-shadow:0 0 0 2px var(--gold)}
 details{margin-top:18px;border-top:1px solid var(--line);padding-top:12px}
 summary{cursor:pointer;font-weight:700;min-height:32px}
+.steps{list-style:none;padding:0;margin:0 0 10px;display:flex;flex-wrap:wrap;gap:6px 4px;counter-reset:st}
+.steps li{display:flex;align-items:center;gap:6px;font-size:14px;color:var(--mute);padding:4px 10px 4px 4px;border-radius:999px}
+.steps li::before{counter-increment:st;content:counter(st);width:24px;height:24px;border-radius:50%;display:grid;place-items:center;border:1.5px solid var(--line);font-weight:700;font-size:13px;flex:none}
+.steps li.done{color:var(--pine)}
+.steps li.done::before{content:"✓";border-color:var(--pine);background:var(--pine);color:#fff}
+.steps li.now{color:var(--ink);font-weight:700;background:color-mix(in srgb,var(--gold) 28%,transparent)}
+.steps li.now::before{background:var(--gold);border-color:var(--gold);color:#3a1a00}
+.hint{margin:0 0 16px;padding:10px 14px;border-left:4px solid var(--gold);background:var(--card);border-radius:0 10px 10px 0;font-weight:500}
 .toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 18px;border-radius:999px;font-weight:700;opacity:0;pointer-events:none;transition:opacity .2s}
 .toast.on{opacity:1}
 </style>
 
     <div id="v-santa" hidden>
+      <ol class="steps" id="st-santa"></ol><p class="hint" id="hi-santa"></p>
       <div class="box"><div class="cap">指定送禮（秘密聖誕老人）</div><div class="reel" id="sReel">準備抽籤</div><div class="cap" id="sCap">每人抽一位對象，事先準備好禮物</div></div>
       <div class="panel" style="margin-top:18px">
         <label class="opt"><input type="checkbox" id="sNoMutual"><span><b>不要互抽</b><br><span class="small">避免 A 送 B、B 也送 A 的情況（3 人時不會發生）。</span></span></label>
@@ -133,6 +142,7 @@ summary{cursor:pointer;font-weight:700;min-height:32px}
     </div>
 
     <div id="v-number" hidden>
+      <ol class="steps" id="st-number"></ol><p class="hint" id="hi-number"></p>
       <div class="box"><div class="cap" id="nWho">抽號碼拿禮物</div><div class="reel" id="nReel">？</div><div class="cap" id="nCap">每人帶來的禮物依名單順序編號</div></div>
       <div class="panel" style="margin-top:18px">
         <label class="opt"><input type="checkbox" id="nNoSelf"><span><b>不會抽到自己帶的禮物</b><br><span class="small">禮物編號 = 帶禮物的人在名單上的順序，例如名單第 3 位帶的是 #3。</span></span></label>
@@ -162,6 +172,7 @@ summary{cursor:pointer;font-weight:700;min-height:32px}
 .log{font-size:14px;color:var(--mute);margin:0;padding-left:20px;max-height:180px;overflow:auto}
 </style>
     <div id="v-swap" hidden>
+      <ol class="steps" id="st-swap"></ol><p class="hint" id="hi-swap"></p>
       <div class="box"><div class="cap" id="wCap1">搶禮物</div><div class="turn" id="wTurn">設定好規則後按「開始」</div><div class="cap" id="wCap2">依抽出的順序輪流：拆一份新禮物，或搶別人已拆的</div></div>
       <div class="panel" style="margin-top:18px" id="wSetup">
         <div class="row"><label for="wMax"><b>同一份禮物最多被搶</b></label><input type="number" class="numin" id="wMax" min="1" max="9"><span>次，之後鎖定</span></div>
@@ -193,6 +204,7 @@ summary{cursor:pointer;font-weight:700;min-height:32px}
 </style>
 <div class="join" id="joinView" hidden>
   <button id="jBack" style="margin-bottom:14px">← 回主持人畫面</button>
+  <ol class="steps" id="st-join"></ol><p class="hint" id="hi-join"></p>
   <div class="panel">
     <h2 style="font-size:24px">查看我要送誰</h2>
     <p class="small" style="margin-top:0">把主持人在 LINE 貼的抽籤碼複製下來，貼在這裡。</p>
@@ -248,6 +260,39 @@ function roll(el, pool, final, ms, cb) {
   const step = () => { const p = (performance.now() - t0) / ms; if (p >= 1) { el.classList.remove('roll'); el.textContent = final; cb && cb(); return; }
     el.textContent = pool[i++ % pool.length]; setTimeout(step, 50 + p * p * 180); };
   step();
+}
+
+/* ---------- guide ---------- */
+const NARROW = () => matchMedia('(max-width:760px)').matches;
+function steps(k, labels, cur, hint) {
+  $('st-' + k).innerHTML = labels.map((l, i) => `<li class="${i < cur ? 'done' : i === cur ? 'now' : ''}">${esc(l)}</li>`).join('');
+  $('hi-' + k).textContent = hint;
+}
+const nameHint = () => '第 1 步：在「參加名單」' + (NARROW() ? '（就在上方）' : '（左邊）') + '輸入至少 3 位參加者，一行一個名字。範例名單可以按「清空」後重打。';
+function guideSanta() {
+  const c = !enough() ? 0 : !S.santa.code ? 2 : 3;
+  steps('santa', ['確認名單', '設定規則（可略過）', '按下抽籤', '貼到 LINE 群組'], c,
+    c === 0 ? nameHint() : c === 2 ? '名單 OK。需要的話勾「不要互抽」或填不能配在一起的人，然後按紅色的「抽籤並產生抽籤碼」。' :
+    '完成！按「複製整段訊息」貼到 LINE 群組，大家照訊息點連結、貼抽籤碼，就能看自己要送誰。');
+}
+function guideNumber() {
+  const n = S.names.length, k = S.num.order ? S.num.k : 0, c = !enough() ? 0 : k < n ? 2 : 3;
+  steps('number', ['確認名單', '選規則', '一位一位抽', '複製結果貼到 LINE'], c,
+    c === 0 ? nameHint() : k === 0 ? '先請大家把禮物依名單順序編號 #1–#' + n + '，再按「抽下一位」開始；想快一點可按「一次全部抽完」。' :
+    c === 2 ? '已抽 ' + k + ' / ' + n + ' 人，繼續按「抽下一位」。' : '全部抽完了！按「複製結果」貼到 LINE。');
+}
+function guideSwap() {
+  const g = S.swap.g, c = !enough() ? 0 : !g ? 1 : g.phase !== 'done' ? 3 : 4;
+  steps('swap', ['確認名單', '設定規則', '抽出輪流順序', '輪流拆或搶', '複製結果貼到 LINE'], c,
+    c === 0 ? nameHint() : c === 1 ? '確認下面的規則後，按「開始」抽出輪流順序。' :
+    c === 3 ? (g.phase === 'final' ? '最後一步：第一位可以點某份禮物的「換這份」，或按「保留，不換了」。' : '問輪到的人要「拆一份新禮物」，還是在禮物卡片上按「搶這份」。點錯可以按「復原上一步」。') :
+    '結束了！按「複製目前狀況」把誰拿到什麼貼到 LINE。');
+}
+function guideJoin() {
+  const c = !J ? 0 : $('jFlip').hidden ? 1 : 2;
+  steps('join', ['貼上抽籤碼', '點你的名字', '翻牌看對象'], c,
+    c === 0 ? '把主持人在 LINE 貼的訊息整段複製（或只複製 GIFT1- 開頭那串），貼到下面再按「讀取」。' :
+    c === 1 ? '找到你的名字點下去，只點自己的喔。' : '按「翻開看我要送誰」，看完記得按「看完了，蓋起來」。');
 }
 
 /* ---------- names ---------- */
@@ -320,6 +365,7 @@ function renderSanta() {
     $('sMsg').value = inviteMsg();
     $('sAll').innerHTML = S.santa.pairs.map((t, i) => `<li><span>${esc(S.names[i])}</span><b>送 ${esc(S.names[t])}</b></li>`).join('');
   } else { $('sReel').textContent = '準備抽籤'; $('sCap').textContent = '每人抽一位對象，事先準備好禮物'; }
+  guideSanta();
 }
 $('sNoMutual').onchange = e => { S.santa.noMutual = e.target.checked; S.santa.code = ''; save(); renderSanta(); };
 $('sExcl').oninput = e => { S.santa.excl = e.target.value; S.santa.code = ''; save(); $('sOut').hidden = true; };
@@ -339,21 +385,21 @@ $('sToJoin').onclick = () => { $('jCode').value = S.santa.code; setMode('join');
 let J = null;
 function loadCode() {
   $('jErr').hidden = true; $('jOk').hidden = true; $('jFlip').hidden = true; $('jFlip').classList.remove('open');
-  try { J = decode($('jCode').value); } catch (e) { J = null; $('jPick').hidden = true; $('jErr').hidden = false; $('jErr').textContent = /GIFT1-/.test($('jCode').value) ? '抽籤碼不完整，請把 GIFT1- 開頭那一整串重新複製貼上。' : '這裡要貼的是主持人在「指定送禮」抽完後產生的抽籤碼（GIFT1- 開頭的一長串），不是名單。也可以直接貼上主持人的整段訊息。'; return; }
+  try { J = decode($('jCode').value); } catch (e) { J = null; $('jPick').hidden = true; guideJoin(); $('jErr').hidden = false; $('jErr').textContent = /GIFT1-/.test($('jCode').value) ? '抽籤碼不完整，請把 GIFT1- 開頭那一整串重新複製貼上。' : '這裡要貼的是主持人在「指定送禮」抽完後產生的抽籤碼（GIFT1- 開頭的一長串），不是名單。也可以直接貼上主持人的整段訊息。'; return; }
   $('jWho').innerHTML = J.n.map((n, i) => `<button data-i="${i}">${esc(n)}</button>`).join('');
   $('jPick').hidden = false; $('jOk').hidden = false; $('jOk').textContent = '讀取成功，共 ' + J.n.length + ' 人。請在下面點你的名字。';
-  $('jPick').scrollIntoView({behavior: RM ? 'auto' : 'smooth', block: 'start'});
+  $('jPick').scrollIntoView({behavior: RM ? 'auto' : 'smooth', block: 'start'}); guideJoin();
 }
 $('jLoad').onclick = loadCode;
 $('jWho').onclick = e => {
   const b = e.target.closest('button'); if (!b || !J) return; const i = +b.dataset.i;
   $('jHi').textContent = J.n[i] + '，準備好了嗎？'; $('jFor').textContent = J.n[i] + '，你要準備禮物給'; $('jTarget').textContent = J.n[J.a[i]];
-  $('jFlip').classList.remove('open'); $('jFlip').hidden = false; $('jPick').hidden = true; $('jOpen').focus();
+  $('jFlip').classList.remove('open'); $('jFlip').hidden = false; $('jPick').hidden = true; $('jOpen').focus(); guideJoin();
 };
-$('jWrong').onclick = () => { $('jFlip').hidden = true; $('jPick').hidden = false; $('jPick').scrollIntoView({block: 'start'}); };
+$('jWrong').onclick = () => { $('jFlip').hidden = true; $('jPick').hidden = false; guideJoin(); $('jPick').scrollIntoView({block: 'start'}); };
 $('jBack').onclick = () => setMode(['santa', 'number', 'swap'].includes(lastHost) ? lastHost : 'santa');
 $('jOpen').onclick = () => $('jFlip').classList.add('open');
-$('jClose').onclick = () => { $('jFlip').classList.remove('open'); setTimeout(() => { $('jFlip').hidden = true; $('jTarget').textContent = ''; $('jPick').hidden = false; }, RM ? 0 : 600); };
+$('jClose').onclick = () => { $('jFlip').classList.remove('open'); setTimeout(() => { $('jFlip').hidden = true; $('jTarget').textContent = ''; $('jPick').hidden = false; guideJoin(); }, RM ? 0 : 600); };
 
 /* ---------- number ---------- */
 function makeNumber() {
@@ -370,6 +416,7 @@ function renderNumber(fresh) {
   if (k === 0) { $('nWho').textContent = '抽號碼拿禮物'; $('nReel').textContent = '？'; $('nCap').textContent = '每人帶來的禮物依名單順序編號 #1–#' + n; }
   else if (k >= n) $('nCap').textContent = '全部抽完了，按「複製結果」貼到 LINE';
   else $('nCap').textContent = '已抽 ' + k + ' / ' + n + ' 人';
+  guideNumber();
   $('nList').innerHTML = range(k).map(j => { const [a, b] = numLine(j); return `<li class="${fresh && j === k - 1 ? 'new' : ''}"><span>${j + 1}. ${esc(a)}</span><b>禮物 ${b}</b></li>`; }).join('');
 }
 $('nNoSelf').onchange = e => { S.num.noSelf = e.target.checked; S.num.order = null; S.num.k = 0; save(); renderNumber(); };
@@ -431,6 +478,7 @@ function renderSwap() {
   $('wMax').value = S.swap.max; $('wNoBack').checked = S.swap.noBack; $('wFinal').checked = S.swap.final;
   $('wSetup').hidden = on; $('wStart').hidden = on; $('wStart').disabled = !enough();
   ['wPlay', 'wUndo', 'wCopy', 'wReset'].forEach(id => $(id).hidden = !on);
+  guideSwap();
   $('wOpen').hidden = !on || g.phase !== 'play'; $('wKeep').hidden = !on || g.phase !== 'final';
   if (!on) { $('wCap1').textContent = '搶禮物'; $('wTurn').textContent = '設定好規則後按「開始」'; $('wCap2').textContent = '依抽出的順序輪流：拆一份新禮物，或搶別人已拆的'; return; }
   $('wUndo').disabled = !S.swap.hist.length;
@@ -472,7 +520,7 @@ function setMode(m) {
   ['santa', 'number', 'swap'].forEach(k => $('v-' + k).hidden = k !== m);
   if (location.hash !== '#' + m) history.replaceState(null, '', '#' + m);
 }
-function renderAll() { renderNames(); renderSanta(); renderNumber(); renderSwap(); }
+function renderAll() { renderNames(); renderSanta(); renderNumber(); renderSwap(); guideJoin(); }
 document.querySelector('.tabs').onclick = e => { const t = e.target.closest('.tab'); if (t) setMode(t.dataset.m); };
 addEventListener('hashchange', () => { const h = location.hash.slice(1); if (['santa', 'number', 'swap', 'join'].includes(h)) setMode(h); });
 renderAll();
